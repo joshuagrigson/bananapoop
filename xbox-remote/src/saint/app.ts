@@ -435,6 +435,21 @@ export class SaintLink {
         return { ok: true, held: { ...this._held } }
     }
 
+    // Many inputs in one call (one page round trip per reflex tick instead of one per input).
+    applyInputs(set: Record<string, number>){
+        const pad = this.requirePad()
+        for(const name of Object.keys(set || {})){
+            if(!BUTTONS.includes(name)) {throw new Error('unknown input ' + name + '; use one of ' + BUTTONS.join(', '))}
+        }
+        for(const [name, raw] of Object.entries(set || {})){
+            const axis = name.endsWith('Axis')
+            const value = Math.max(axis ? -1 : 0, Math.min(1, Number(raw) || 0))
+            pad.sendButtonState(name, value)
+            if(value === 0) {delete this._held[name]} else {this._held[name] = value}
+        }
+        return { ok: true, held: { ...this._held } }
+    }
+
     releaseAll(){
         if(this._gamepad){
             for(const name of Object.keys(this._held)){

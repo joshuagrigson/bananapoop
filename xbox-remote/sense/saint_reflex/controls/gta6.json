@@ -1,0 +1,39 @@
+{
+  "name": "gta6",
+  "note": "GTA VI default Xbox layout as published before release (gtabase.com controls guide). NOT yet checked on Josh's console: move a name from 'unverified' to 'verified' once seen working.",
+  "forward_y": -1,
+  "on_foot": {
+    "aim": "LeftTrigger",
+    "fire": "RightTrigger",
+    "sprint": "LeftThumb",
+    "sprint_mode": "click",
+    "cover": "RightShoulder",
+    "jump": "X",
+    "enter_vehicle": "Y",
+    "reload": "B"
+  },
+  "driving": {
+    "throttle": "RightTrigger",
+    "brake": "LeftTrigger",
+    "handbrake": "RightShoulder",
+    "exit_vehicle": "Y",
+    "drive_by": "LeftShoulder"
+  },
+  "glyphs": {
+    "A": "A", "B": "B", "X": "X", "Y": "Y",
+    "LB": "LeftShoulder", "RB": "RightShoulder", "LT": "LeftTrigger", "RT": "RightTrigger",
+    "LS": "LeftThumb", "RS": "RightThumb", "VIEW": "View", "MENU": "Menu",
+    "UP": "DPadUp", "DOWN": "DPadDown", "LEFT": "DPadLeft", "RIGHT": "DPadRight"
+  },
+  "prompts": [
+    {"match": "enter (the |this )?(vehicle|car|boat|truck)|get in", "button": "Y", "then": {"vehicle": true}},
+    {"match": "exit (the )?(vehicle|car)|get out", "button": "Y", "then": {"vehicle": false}, "only_if_goal": "allow_exit"},
+    {"match": "pick ?up|collect|take the", "button": "glyph"},
+    {"match": "talk|greet|answer( the)? (phone|call)", "button": "glyph"},
+    {"match": "open|interact|search|hack|use", "button": "glyph"},
+    {"match": "skip|continue|press .* to retry|retry", "button": "glyph"}
+  ],
+  "never": ["Nexus", "Menu", "View"],
+  "verified": [],
+  "unverified": ["aim", "fire", "sprint", "cover", "jump", "enter_vehicle", "reload", "throttle", "brake", "handbrake", "exit_vehicle", "drive_by", "every prompt rule"]
+}

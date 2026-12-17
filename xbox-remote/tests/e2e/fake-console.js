@@ -28,6 +28,11 @@ const SAINT_PORT = 8791
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 const SENSE = !!process.env.SAINT_SENSE
 const SENSE_PORT = 8793
+// SAINT_REFLEX=1 (with SAINT_SENSE=1) adds the reflex stage: Saint Reflex runs inside Saint Sense, armed,
+// and its commands have to reach the stand-in console's controller channel.
+const REFLEX = !!process.env.SAINT_REFLEX
+const REFLEX_SENSE_PORT = 8795
+const REFLEX_PORT = 8794
 const PY = process.env.PYTHON || 'python3'
 
 function lanIp(){
@@ -144,7 +149,7 @@ async function main(){
                             for(let i = 0; i < k; i++){
                                 const mask = v.getUint16(o + 1, true)
                                 const lx = v.getInt16(o + 3, true)
-                                w.inputMasks.push({ mask, lx })
+                                w.inputMasks.push({ mask, lx, t: Date.now() })
                                 o += 23
                             }
                         }
@@ -286,6 +291,7 @@ async function main(){
         check('frame grab returns a JPEG', frame.ok && buf[0] === 0xff && buf[1] === 0xd8, buf.length + ' bytes, ' + path.join(tmp, 'frame.jpg'))
 
         if(SENSE) {await senseStage(base, xbox, tmp)}
+        if(SENSE && REFLEX) {await reflexStage(base, xbox)}
 
         // Drop the stream from the console side: Saint Link must come back by itself.
         await xbox.evaluate(() => window.drop())
@@ -379,6 +385,61 @@ async function senseStage(base, xbox, tmp){
     } finally {
         py.kill()
         await xbox.evaluate(() => { window.hudShow = 'calm'; window.sirenOn(false) })
+        if(process.env.VERBOSE) {console.log(pyLog.join(''))}
+    }
+}
+
+// ---- reflex stage (SAINT_SENSE=1 SAINT_REFLEX=1) ----------------------------------------
+async function reflexStage(base, xbox){
+    const args = ['-m', 'saint_sense', '--profile', 'synthetic', 'run', '--source', 'saintlink:' + base, '--port', String(REFLEX_SENSE_PORT),
+        '--reflex', '--arm', '--reflex-port', String(REFLEX_PORT), '--goal', '{"combat": "never"}', '--quiet']
+    const py = spawn(PY, args, { cwd: path.join(ROOT, 'sense'), stdio: ['ignore', 'pipe', 'pipe'] })
+    const pyLog = []
+    py.stdout.on('data', d => pyLog.push(d.toString()))
+    py.stderr.on('data', d => pyLog.push(d.toString()))
+    const reflex = 'http://127.0.0.1:' + REFLEX_PORT
+    const rget = async (p) => (await fetch(reflex + p)).json()
+    const masks = async () => xbox.evaluate(() => window.inputMasks)
+    try {
+        let st = null
+        const until = Date.now() + 20000
+        while(Date.now() < until){
+            try { st = await rget('/reflex/state'); if(st.channels && st.channels.LeftThumbXAxis) {break} } catch(e) { /* starting */ }
+            await sleep(300)
+        }
+        await sleep(1000)
+        st = await rget('/reflex/state')
+        const m0 = await masks()
+        const steer = m0.slice(-20).filter(m => m.lx > 3000)
+        check('reflexes armed and walking toward the route (route 30 deg right)', st.armed && st.channels.LeftThumbXAxis && st.channels.LeftThumbXAxis.by === 'navigate',
+            st.channels.LeftThumbXAxis ? st.channels.LeftThumbXAxis.why : JSON.stringify(st.channels))
+        check('route steering reached the console controller', steer.length > 0, steer.length ? 'lx ' + steer[steer.length - 1].lx : 'no lx > 0 in the last 20 gamepad frames')
+
+        // The console shows a hit: the flinch reflex must press cover (RB) by itself.
+        const n0 = (await masks()).length
+        const t0 = Date.now()
+        await xbox.evaluate(() => { window.hudShow = 'attack' })
+        let rb = null
+        const until2 = Date.now() + 5000
+        while(Date.now() < until2 && !rb){
+            rb = (await masks()).slice(n0).find(m => m.mask & 8192)
+            if(!rb) {await sleep(20)}
+        }
+        check('hit on the console -> reflex takes cover (RB) with no model call', !!rb, rb ? (rb.t - t0) + ' ms from the console showing the hit to RB arriving back at it' : 'no RB seen')
+        await sleep(2500)
+        st = await rget('/reflex/state')
+        console.log('     reflex state:', JSON.stringify({ channels: Object.fromEntries(Object.entries(st.channels).map(([k, v]) => [k, v.by + ': ' + v.why])), reaction_ms: st.reaction_ms, step_ms: st.step_ms, prompts: st.prompts }))
+        check('no pad errors', st.pad_errors === 0, st.pad_error)
+        if(st.prompts && st.prompts.length) {check('answered "Press Y to enter the vehicle" (Y reached the console)', (await masks()).slice(n0).some(m => m.mask & 128))}
+
+        // Disarm: everything is let go at the console.
+        await fetch(reflex + '/reflex/arm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"on": false}' })
+        await sleep(500)
+        const last = (await masks()).slice(-1)[0]
+        check('disarm lets go of the whole pad at the console', last && last.mask === 0 && last.lx === 0, JSON.stringify(last))
+    } finally {
+        py.kill()
+        await xbox.evaluate(() => { window.hudShow = 'calm' })
         if(process.env.VERBOSE) {console.log(pyLog.join(''))}
     }
 }

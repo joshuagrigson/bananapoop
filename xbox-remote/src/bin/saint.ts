@@ -12,6 +12,7 @@
 //   POST /saint/set     {"name":"RightTrigger","value":1}   held until set to 0
 //   POST /saint/stick   {"side":"left","x":0,"y":-1}
 //   POST /saint/release                let go of everything
+//   POST /saint/input   {"set":{"LeftThumbXAxis":0.4,"RightTrigger":1}}   many inputs in one call (reflexes)
 //   GET  /saint/stats                  fps, loss, codec, network route
 //   GET  /saint/frame                  JPEG of the current video frame
 //   GET  /saint/grab?w=960&q=0.8        fast scaled JPEG for the perception agents (X-Frame-* headers)
@@ -252,6 +253,7 @@ async function serve(){
     app.post('/saint/set', wrap(async (req) => driver.call('setInput', req.body.name, Number(req.body.value))))
     app.post('/saint/stick', wrap(async (req) => driver.call('stick', req.body.side || 'left', req.body.x, req.body.y)))
     app.post('/saint/release', wrap(async () => driver.call('releaseAll')))
+    app.post('/saint/input', wrap(async (req) => driver.call('applyInputs', req.body.set || {})))
     app.get('/saint/frame', wrap(async (req, res) => { res.type('jpeg').send(await driver.frame()) }))
     app.get('/saint/grab', wrap(async (req, res) => {
         const g: any = await driver.call('grab', Number(req.query.w) || 960, Number(req.query.q) || 0.8)

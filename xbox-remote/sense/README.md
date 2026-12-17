@@ -126,11 +126,16 @@ These have only been tested on synthetic frames, or through the fake console:
 - **Objects:** no YOLO model is shipped. The decoder is tested, the model is not.
 - **Error screen:** the Xbox app's "can't connect" screen reads as black/loading, not as a stream error, when you use the screen source.
 
+## Acting on it: Saint Reflex
+
+`saint_reflex/` is the action side: reflexes that read this World and work the controller through Saint Link, without waiting for Claude. Run them in the same process with `python -m saint_sense run --source saintlink --reflex` (dry run until `--arm`). See [saint_reflex/README.md](saint_reflex/README.md).
+
 ## Tests
 
 ```
-python -m pytest tests                        # 47 tests: agents, a 30 s scripted scenario, the live server, the real profile
+python -m pytest tests                        # 76 tests: agents, a 30 s scripted scenario, the live server, the real profile, the reflexes
 SAINT_SENSE=1 node ../tests/e2e/fake-console.js   # through Saint Link and a fake console over WebRTC
+SAINT_SENSE=1 SAINT_REFLEX=1 node ../tests/e2e/fake-console.js   # plus the reflexes driving the fake console's controller
 ```
 
 The scenario test checks how fast each event arrives against a budget, for example a wanted change in under 0.5 s and death in under 0.6 s. It also checks that nothing is reported that did not happen.
