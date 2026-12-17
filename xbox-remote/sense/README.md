@@ -106,11 +106,13 @@ What has been measured on the real HUD so far:
 
 - minimap box, and the player arrow at (0.5, 0.78) inside it
 - teal GPS route (OpenCV hue 75 to 100)
-- pink health bar at the top left, beside the heart. It is read as a fixed-length track in two segments, and it hides while health is steady.
+- pink health bar at the top left, beside the heart: track x 0.033 to 0.116, in segments. The lit part is pink and the lost part dim pink; it hides while health is steady.
+- subtitles at the bottom centre ("Name: line"), read correctly by OCR on live frames
+- context prompts at the bottom right, one action per line with a round button glyph ("ENABLE AUTO DRIVE (B)"). They come out as `prompt` events with `actions: [{action, button}]`; the round glyph often reads as `?`
 - compass strip at the top centre, with teal waypoint and pink mission blips
 - Saint Link's grabs on MARK-1 arrive pillarboxed (1264x676 with black side bars). Frames are trimmed back to the 16:9 picture before any agent looks at them.
 
-Switched off until measured (`off` in gta6.json): wanted, help, center, money, weapon. On live frames the guessed wanted box read bright sky as stars, and the help box read scenery as text. The red "low health" bar colour is removed, because it read dark scenery as an empty bar. That was the cause of the false `low_health` seen live. These regions are still drawn by `overlay`, so they can be placed; take a name out of `off` once its box is right.
+Switched off until measured (`off` in gta6.json): wanted, center, money, weapon. On live frames the guessed wanted box read bright sky as stars. Money shows on the pause map, not in the gameplay HUD. The red "low health" bar colour is removed, because it read dark scenery as an empty bar. That was the cause of the false `low_health` seen live. These regions are still drawn by `overlay`, so they can be placed; take a name out of `off` once its box is right.
 
 ## First real run: calibration
 
@@ -123,7 +125,7 @@ Switched off until measured (`off` in gta6.json): wanted, help, center, money, w
 
 These have only been tested on synthetic frames, or through the fake console:
 
-- **Real HUD, unmeasured parts:** wanted stars, armour (no armour bar seen yet), money, weapon, help box, subtitles, centre titles, mission-route and blip colours, the empty-health look, and the compass scale (`compass_deg_per_strip`, degrees across the strip, is a guess).
+- **Real HUD, unmeasured parts:** wanted stars, armour (no armour bar seen yet), weapon, centre titles (no WASTED screen captured yet), mission-route and blip colours, the empty-health look, and the compass scale (`compass_deg_per_strip`, degrees across the strip, is a guess).
 - **Windows OCR:** it has never run on Windows. Tesseract works in tests. Xbox button glyphs inside prompts may read as letters.
 - **Audio thresholds:** gunfire, explosion and siren are tuned on synthetic sound, not real GTA VI audio.
 - **Objects:** no YOLO model is shipped. The decoder is tested, the model is not.
