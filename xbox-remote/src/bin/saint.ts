@@ -83,7 +83,11 @@ class Tokens {
     fake = process.env.SAINT_XHOME_HOST || ''
 
     hasLogin(){
-        return this.fake !== '' || this.store.hasValidAuthTokens()
+        if(this.fake !== '') {return true}
+        // A device-code (MSAL) login never makes a SISU token, so hasValidAuthTokens()
+        // stays false. A saved user token with a refresh token is enough for us.
+        const u: any = this.store.getUserToken()
+        return this.store.hasValidAuthTokens() || !!(u && u.data && u.data.refresh_token)
     }
 
     async deviceCodeLogin(){
