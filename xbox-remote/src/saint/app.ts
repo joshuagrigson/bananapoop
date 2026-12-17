@@ -6,6 +6,7 @@
 import xCloudPlayer from '../player'
 import xCloudApiClient from '../apiclient'
 import Gamepad from '../input/gamepad'
+import { Senses } from './senses'
 
 export type LinkState = 'idle' | 'finding' | 'waking' | 'provisioning' | 'connecting' | 'streaming' | 'reconnecting' | 'failed' | 'stopped'
 
@@ -58,9 +59,20 @@ export class SaintLink {
     private _wanted = false
     private _generation = 0
     private _held: Record<string, any> = {}
+    private _senses: Senses
 
     constructor(){
         this._api = new xCloudApiClient({ host: window.location.protocol + '//' + window.location.host })
+        this._senses = new Senses(() => this._player ? this._player.getVideoElement() : undefined, () => this._player ? this._player.getAudioElement() : undefined)
+    }
+
+    // Raw feeds for the Saint Sense perception agents (see sense/).
+    grab(width = 960, quality = 0.8){
+        return this._senses.grab(width, quality)
+    }
+
+    audio(since = 0){
+        return this._senses.audio(since)
     }
 
     configure(config: LinkConfig){

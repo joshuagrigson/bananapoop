@@ -1,0 +1,8 @@
+# Core (required)
+numpy>=1.24
+opencv-python-headless>=4.8
+# Optional extras, each one switches on more senses:
+# mss           screen capture of the stock Xbox app window (source "screen")
+# winsdk        Windows' built-in OCR on MARK-1 (fast, no install beyond pip)
+# pytesseract   Tesseract OCR fallback (needs the tesseract binary)
+# onnxruntime   object detection with a YOLO .onnx model (people, cars, bikes)

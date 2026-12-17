@@ -63,6 +63,8 @@ An Edge window opens and connects on its own, waking the console first if needed
 | `POST /saint/stick {"side":"left","x":0,"y":-1}` | hold a stick |
 | `POST /saint/release` | let go of everything |
 | `GET /saint/frame` | JPEG of the current video frame |
+| `GET /saint/grab?w=960&q=0.8` | fast JPEG of the current frame, scaled to `w` px wide (about 5 ms). Headers: `X-Frame-Time`, `X-Video-Time`, `X-Source-Size` |
+| `GET /saint/audio?since=<seq>` | game audio meter: every 50 ms, rms, peak and 32 log bands (60 Hz to 12 kHz, dBFS). Used by Saint Sense to hear gunfire, explosions and sirens |
 
 Inputs are `A B X Y DPadUp DPadDown DPadLeft DPadRight LeftShoulder RightShoulder LeftThumb RightThumb LeftTrigger RightTrigger Menu View Nexus LeftThumbXAxis LeftThumbYAxis RightThumbXAxis RightThumbYAxis`.
 
@@ -73,7 +75,10 @@ From Python (stdlib only): `clients/saint_link.py`. `python saint_link.py check`
 ```
 npm test                              # unit tests, including the LAN/Teredo candidate builder
 node tests/e2e/fake-console.js        # full flow against a stand-in console (needs a Chromium; set SAINT_BROWSER_PATH)
+SAINT_SENSE=1 node tests/e2e/fake-console.js   # same, plus Saint Sense reading a drawn GTA-style HUD through the stream
 ```
+
+Saint Sense, the perception agents that turn the stream into game state for Saint, lives in [`sense/`](sense/README.md).
 
 The end-to-end test runs a second browser as the "Xbox". It answers the WebRTC offer, streams test video, acks the handshake and decodes controller packets. The stand-in API offers only an **unreachable** Teredo candidate, so the stream can only come up over Saint Link's LAN route. It checks:
 
@@ -92,6 +97,8 @@ The end-to-end test runs a second browser as the "Xbox". It answers the WebRTC o
 - `channel/input/queue.ts`: controller frames went out only when a video frame was drawn, so a hidden or stalled window froze the pad, and a final release frame could sit in the queue. Pad input now flushes on its own clock.
 - `player.ts`: wraps a bare video track when the answer carries no stream id, which otherwise left a black screen.
 - `apiclient.ts`: network errors and HTTP 4xx/5xx now reject instead of hanging.
+- `saint/senses.ts`: fast frame grab and a game audio meter for Saint Sense.
+- `bin/saint.ts`: exits cleanly on SIGTERM/SIGINT (Playwright swallowed them, so a killed Saint Link kept its port) and says so when the port is taken instead of hanging.
 - `saint/app.ts`: the pad is attached only after the console handshake. The handshake's authorization step unregisters pad 0, which silently dropped every input sent before it.
 
 ## Not yet proven
