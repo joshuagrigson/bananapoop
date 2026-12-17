@@ -14,6 +14,38 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+GAME_ASPECT = 16 / 9
+
+
+def trim_bars(img: np.ndarray, aspect: float = GAME_ASPECT) -> np.ndarray:
+    """Cut black pillarbox or letterbox bars so the HUD boxes (fractions of a 16:9 picture) land right.
+
+    Saint Link's grabs on MARK-1 came back 1264x676 with 31 px black bars left and right
+    (2026-12-17), which shifted every box sideways. Bars are cut only when the frame is not
+    already 16:9 and what is left is close to 16:9, so a cutscene's own letterbox inside a
+    16:9 frame is left alone.
+    """
+    h, w = img.shape[:2]
+    if h < 16 or w < 16 or abs(w / h - aspect) / aspect < 0.01:
+        return img
+    g = img.max(axis=2) if img.ndim == 3 else img
+    if w / h > aspect:
+        dark = g.max(axis=0) <= 15
+        n = len(dark)
+    else:
+        dark = g.max(axis=1) <= 15
+        n = len(dark)
+    a = int(np.argmin(dark)) if not dark.all() else n
+    b = n - int(np.argmin(dark[::-1])) if not dark.all() else 0
+    if b - a < n * 0.8 or (a == 0 and b == n):
+        return img
+    out = img[:, a:b] if w / h > aspect else img[a:b]
+    oh, ow = out.shape[:2]
+    if abs(ow / oh - aspect) / aspect > 0.04:
+        return img
+    return out
+
+
 @dataclass
 class Frame:
     """One video frame. `img` is BGR uint8. `t` is capture time in seconds (time.time() scale)."""
@@ -25,6 +57,9 @@ class Frame:
 
     _hsv: np.ndarray | None = None
     _small: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        self.img = trim_bars(self.img)
 
     @property
     def h(self) -> int:
@@ -68,6 +103,11 @@ class Profile:
         self.regions: dict[str, list[float]] = data.get('regions', {})
         self.colors: dict[str, Any] = data.get('colors', {})
         self.thresholds: dict[str, float] = data.get('thresholds', {})
+        # regions drawn by `overlay` for calibration but not read: their position is not known yet
+        self.off: set[str] = set(data.get('off', []))
+
+    def reads(self, name: str) -> bool:
+        return name in self.regions and name not in self.off
 
     @classmethod
     def load(cls, path_or_name: str | None = None) -> 'Profile':

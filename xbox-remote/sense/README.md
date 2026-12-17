@@ -108,6 +108,9 @@ What has been measured on the real HUD so far:
 - teal GPS route (OpenCV hue 75 to 100)
 - pink health bar at the top left, beside the heart. It is read as a fixed-length track in two segments, and it hides while health is steady.
 - compass strip at the top centre, with teal waypoint and pink mission blips
+- Saint Link's grabs on MARK-1 arrive pillarboxed (1264x676 with black side bars). Frames are trimmed back to the 16:9 picture before any agent looks at them.
+
+Switched off until measured (`off` in gta6.json): wanted, help, center, money, weapon. On live frames the guessed wanted box read bright sky as stars, and the help box read scenery as text. The red "low health" bar colour is removed, because it read dark scenery as an empty bar. That was the cause of the false `low_health` seen live. These regions are still drawn by `overlay`, so they can be placed; take a name out of `off` once its box is right.
 
 ## First real run: calibration
 
@@ -129,7 +132,7 @@ These have only been tested on synthetic frames, or through the fake console:
 ## Tests
 
 ```
-python -m pytest tests                        # 47 tests: agents, a 30 s scripted scenario, the live server, the real profile
+python -m pytest tests                        # 50 tests: agents, a 30 s scripted scenario, the live server, the real profile
 SAINT_SENSE=1 node ../tests/e2e/fake-console.js   # through Saint Link and a fake console over WebRTC
 ```
 

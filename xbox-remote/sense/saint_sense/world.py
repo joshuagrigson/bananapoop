@@ -131,6 +131,9 @@ class World:
                 s['hud'] = m.get('visible')
             if v:
                 s.update(health=v.get('health'), armor=v.get('armor'), low_health=v.get('low', False), hurt=v.get('hurt_vignette', 0) > 28)
+                if m and not m.get('visible'):
+                    # HUD hidden: the health box holds scenery, so the bar reading means nothing.
+                    s.update(health=None, low_health=False)
             if w:
                 s.update(wanted=w.get('level'), police_searching=w.get('searching'))
             if m.get('visible'):

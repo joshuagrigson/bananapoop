@@ -93,7 +93,7 @@ class TextAgent(Agent):
 
     def sense(self, frame: Frame) -> dict:
         for region in self.regions:
-            if region not in self.profile.regions:
+            if not self.profile.reads(region):
                 continue
             crop = frame.crop(self.profile.region(region))
             sig = signature(crop)

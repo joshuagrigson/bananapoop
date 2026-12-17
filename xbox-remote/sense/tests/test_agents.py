@@ -346,3 +346,14 @@ def test_yolo_decode_and_own_car():
     assert set(kinds) == {'person', 'car'}
     assert kinds['person']['near'] and abs(kinds['person']['bearing']) < 2
     assert kinds['car']['own_vehicle']
+
+
+def test_near_empty_health_bar_is_a_misread_not_zero_health():
+    from saint_sense.agents.vitals import VitalsAgent
+    a = VitalsAgent(P)
+    out = None
+    for i in range(6):
+        out = a.run(fr(synth.Truth(health=0.01), t=i * 0.1, seq=i))
+    ev = a.drain()
+    assert out['health'] is None or out['health'] > 0.02
+    assert not [e for e in ev if e['type'] == 'low_health']
