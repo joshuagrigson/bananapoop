@@ -59,9 +59,10 @@ def test_real_frame():
         clock.t = i * 0.5
         runner.step(Frame(img=img, t=clock.t, seq=i), respect_hz=False)
     s = world.summary()
-    # 154527.jpg: on foot at night, full health, GPS route up and to the right
+    # 154527.jpg: on foot at night, GPS route up and to the right. The bar is lit to x 0.103 of a
+    # track that ends at 0.116 (the track length was measured on a damaged bar in Saint's live session)
     assert s['mode'] == 'gameplay' and s['hud'] is True
-    assert s['health'] is not None and s['health'] >= 0.9
+    assert s['health'] is not None and 0.78 <= s['health'] <= 0.92
     assert s['route'] and s['route']['kind'] == 'gps' and s['route']['clock'] in (1, 2, 3)
     # waypoint a little left of dead ahead on the compass strip, mission blip far left
     assert -0.2 < s['compass']['waypoint']['offset'] < 0
@@ -106,4 +107,14 @@ def test_unmeasured_readers_are_off():
     sky = np.full((540, 960, 3), 215, np.uint8)
     assert WantedAgent(G).sense(Frame(img=sky, t=0, seq=0)) == {}
     assert 'health_low' not in G.colors
-    assert {'wanted', 'help'} <= G.off
+    assert 'wanted' in G.off and 'help' not in G.off   # help moved to the real bottom-right prompt box
+
+
+def test_gta6_action_prompts():
+    # OCR of real bottom-right prompts from Saint's live session (the round B glyph reads as @)
+    from saint_sense.agents.text import parse_actions
+    assert parse_actions('ENABLE AUTO DRIVE @') == [{'action': 'ENABLE AUTO DRIVE', 'button': '?'}]
+    acts = parse_actions('SPEED 2 RT| DISABLE AUTO DRIVE @')
+    assert [a['action'] for a in acts] == ['SPEED 2', 'DISABLE AUTO DRIVE'] and acts[0]['button'] == 'RT'
+    assert parse_actions('Press Y to enter the vehicle') == []
+    assert parse_actions("Local: Somebody's filming this, right?") == []

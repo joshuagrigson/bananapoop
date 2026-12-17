@@ -20,6 +20,23 @@ from ..core import Agent, Frame
 PROMPT = re.compile(r'\b(press|hold|tap|use)\b', re.I)
 BUTTON = re.compile(r'\b(A|B|X|Y|LB|RB|LT|RT|L3|R3|LS|RS|D-?pad\s*\w*|Menu|View)\b')
 TITLES = [('WASTED', 'death', 3), ('BUSTED', 'busted', 3), ('MISSION PASSED', 'mission_passed', 1), ('MISSION FAILED', 'mission_failed', 2)]
+# GTA VI context prompts (bottom right): one action per line in capitals, then a round button
+# glyph, e.g. "ENABLE AUTO DRIVE (B)". OCR turns the round glyph into @, ©, ® or a lone letter.
+ACTION = re.compile(r'([A-Z][A-Z\d\'/ ]{2,}?)\s*(@|©|®|\(?\b[ABXY]\b\)?|LT|RT|LB|RB|L3|R3)\s*(?=$|[A-Z@©®|])')
+
+
+def parse_actions(text: str) -> list[dict]:
+    """'SPEED 2 RT| DISABLE AUTO DRIVE @' -> [{'action': 'DISABLE AUTO DRIVE', 'button': '?'}, ...]"""
+    out = []
+    for m in ACTION.finditer(text.replace('|', ' ')):
+        act = ' '.join(m.group(1).split())
+        if len(act.replace(' ', '')) < 3 or not act.isupper():
+            continue
+        b = m.group(2).strip('()')
+        out.append({'action': act, 'button': b if b in ('A', 'B', 'X', 'Y', 'LT', 'RT', 'LB', 'RB', 'L3', 'R3') else '?'})
+    return out
+
+
 GLYPHS = str.maketrans({'¥': 'Y', '®': 'B', '©': 'X'})
 
 
@@ -121,7 +138,11 @@ class TextAgent(Agent):
                     self.emit('title', 1, text=text)
             elif region == 'help':
                 buttons = BUTTON.findall(text) if PROMPT.search(text) else []
-                self.emit('prompt' if buttons or PROMPT.search(text) else 'help', 2 if buttons else 1, text=text, buttons=buttons)
+                actions = parse_actions(text)
+                if actions:
+                    self.emit('prompt', 2, text=text, actions=actions, buttons=[a['button'] for a in actions])
+                else:
+                    self.emit('prompt' if buttons or PROMPT.search(text) else 'help', 2 if buttons else 1, text=text, buttons=buttons)
             elif region == 'subtitle':
                 self.emit('subtitle', 1, text=text)
             elif region == 'money':
