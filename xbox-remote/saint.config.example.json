@@ -1,0 +1,14 @@
+{
+  "port": 8790,
+  "consoleName": "",
+  "consoleId": "",
+  "lanAddress": "",
+  "lanPorts": [9002],
+  "publicFallback": true,
+  "autoConnect": true,
+  "autoReconnect": true,
+  "maxAttempts": 4,
+  "browser": "msedge",
+  "headless": false,
+  "windowSize": { "width": 1280, "height": 760 }
+}
