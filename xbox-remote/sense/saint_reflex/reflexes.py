@@ -73,6 +73,12 @@ def nearest_enemy(s: dict) -> dict | None:
     return min(blips, key=lambda b: b.get('dist', 9)) if blips else None
 
 
+def trusted_low(s: dict) -> bool:
+    """Low health only from a real reading: HUD up, a health value, and not an implausible 0 while playing."""
+    h = s.get('health')
+    return bool(s.get('low_health')) and s.get('hud') is not False and h is not None and h > 0.02 and s.get('mode', 'gameplay') == 'gameplay'
+
+
 class Reflex:
     name = 'reflex'
     prio = NAVIGATE
@@ -187,6 +193,8 @@ class Flinch(Reflex):
     def on_event(self, e, ctx):
         if e['type'] not in ('damage', 'hurt_flash') or ctx.mem.get('dead'):
             return
+        if e['type'] == 'damage' and ctx.s.get('hud') is False:
+            return          # bar readings with the HUD hidden are scenery, not hits (the red flash still counts)
         ctx.mem['last_hit'] = ctx.now
         if ctx.now - self.last < self.cooldown_s:
             return
@@ -225,7 +233,7 @@ class LowHealth(Reflex):
         self.sprint_tap = -1e9
 
     def continuous(self, ctx):
-        if not ctx.s.get('low_health') or ctx.mem.get('dead'):
+        if not trusted_low(ctx.s) or ctx.mem.get('dead'):
             return []
         if ctx.driving:
             return [self.claim('throttle', 1.0, 'low health: keep moving')]

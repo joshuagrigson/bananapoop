@@ -257,3 +257,20 @@ def test_summary_is_json_ready():
     s = json.loads(json.dumps(e.summary()))
     assert s['channels']['LeftTrigger']['by'] == 'collision_brake'
     assert s['reaction_ms']['looming']['n'] == 1
+
+
+def test_no_low_health_retreat_from_a_bad_reading():
+    # Live on MARK-1: HUD hidden, vitals read health 0.0 -> low_health fired all session. Must not act on that.
+    for s in (dict(GAME, route=None, low_health=True, health=0.0), dict(GAME, route=None, low_health=True, health=0.15, hud=False),
+              dict(GAME, route=None, low_health=True, health=None)):
+        e, _ = engine(combat='auto')
+        e.step([], s)
+        assert not any(o['by'] == 'low_health' for o in e.owners.values()), s
+
+
+def test_damage_with_hud_hidden_is_ignored_but_red_flash_is_not():
+    e, _ = engine()
+    e.step([ev('damage', amount=0.3)], dict(GAME, hud=False, route=None))
+    assert 'RightShoulder' not in e.pad.state
+    e.step([ev('hurt_flash')], dict(GAME, hud=False, route=None))
+    assert e.pad.state.get('RightShoulder') == 1.0

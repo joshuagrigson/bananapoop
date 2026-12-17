@@ -102,6 +102,7 @@ class VitalsAgent(Agent):
         self.drop = profile.th('damage_drop', 0.06)
         self.hold_s = profile.th('damage_hold_s', 0.6)
         self.low = profile.th('low_health', 0.25)
+        self.empty = profile.th('health_empty', 0.03)
         self.dmg_hold = Hold(self.hold_s)
         self.heal_hold = Hold(self.hold_s)
         self.hidden_since: float | None = None
@@ -137,6 +138,10 @@ class VitalsAgent(Agent):
         else:
             avis, ap, aconf = False, None, 0.0   # no armour bar located on this HUD yet
 
+        if vis and hp is not None and hp < self.empty:
+            # An all-but-empty bar while still playing is a misread (dark scenery in the box), not 0 health:
+            # real 0 health is the death screen, which the scene agent reports. Seen live on MARK-1 2026-12-17.
+            vis, hp = False, None
         out = {'health_visible': vis, 'armor_visible': avis, 'health_low_color': low_color}
         if vis and hp is not None:
             # bar re-appearing after hiding for 3 s+ usually means a hit (the bar hides while health is steady)
