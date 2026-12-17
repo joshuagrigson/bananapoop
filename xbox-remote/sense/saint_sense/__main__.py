@@ -1,6 +1,6 @@
 """Saint Sense command line.
 
-  python -m saint_sense run [--source saintlink] [--port 8792]   live agents + HTTP API
+  python -m saint_sense run [--source saintlink] [--port 8792] [--reflex [--arm]]   live agents + HTTP API (+ reflexes)
   python -m saint_sense overlay FRAME.jpg [-o out.png]            draw the HUD boxes and what each agent reads (calibration)
   python -m saint_sense replay PATH [--fps 10]                     run the agents over images/video, print events as JSON lines
   python -m saint_sense demo [--seconds 30]                        the scripted synthetic half-minute, live, events printed
@@ -48,6 +48,7 @@ def cmd_run(args):
     world = World(alerts_dir=args.alerts)
     runner = Runner(src, ags, world).start()
     serve_in_background(world, runner, args.host, args.port)
+    engine = _reflexes(args, world) if args.reflex else None
     ocr = next((a.ocr.name for a in ags if a.name == 'text'), 'off')
     print('Saint Sense on http://%s:%d  source=%s profile=%s agents=%s ocr=%s' % (
         args.host, args.port, args.source, prof.name, ','.join(a.name for a in ags), ocr), flush=True)
@@ -61,7 +62,27 @@ def cmd_run(args):
                 print(json.dumps({k: v for k, v in e.items() if k not in ('frame_t',)}), flush=True)
             last = world.seq
     except KeyboardInterrupt:
+        if engine:
+            engine.stop()
         runner.stop()
+
+
+def _reflexes(args, world):
+    """Saint Reflex in this same process: events reach the reflexes with no HTTP hop (API on --reflex-port)."""
+    from saint_reflex.engine import Engine, WorldSenses, load_controls
+    from saint_reflex.pad import SaintLinkPad
+    from saint_reflex.server import serve_in_background as serve_reflex
+    link = args.link
+    if link is None:
+        link = args.source.split(':', 1)[1] if args.source.startswith('saintlink:') else 'http://127.0.0.1:8790'
+    engine = Engine(WorldSenses(world), controls=load_controls(args.controls), live_pad=SaintLinkPad(link) if link else None, armed=args.arm)
+    if args.goal:
+        engine.set_goal(**json.loads(args.goal))
+    engine.start()
+    serve_reflex(engine, args.host, args.reflex_port)
+    print('Saint Reflex on http://%s:%d  link=%s  %s' % (args.host, args.reflex_port, link or '-',
+          'ARMED: sending to the console' if engine.armed else 'dry run (not sending; --arm to send)'), flush=True)
+    return engine
 
 
 def cmd_replay(args):
@@ -181,6 +202,12 @@ def main(argv=None):
     r.add_argument('--only', default=None, help='comma list of agents to run')
     r.add_argument('--min', type=int, default=1, help='lowest event priority to print')
     r.add_argument('--quiet', action='store_true')
+    r.add_argument('--reflex', action='store_true', help='also run Saint Reflex in this process (fastest reactions)')
+    r.add_argument('--arm', action='store_true', help='with --reflex: send to the console (default: dry run)')
+    r.add_argument('--link', default=None, help='with --reflex: Saint Link URL for input (default: the saintlink source URL, else :8790)')
+    r.add_argument('--controls', default='gta6', help='with --reflex: button map in saint_reflex/controls')
+    r.add_argument('--goal', default=None, help='with --reflex: starting goal as JSON')
+    r.add_argument('--reflex-port', type=int, default=8793)
     r.set_defaults(fn=cmd_run)
 
     p = sub.add_parser('replay')
