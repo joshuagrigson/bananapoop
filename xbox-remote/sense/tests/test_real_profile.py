@@ -81,3 +81,29 @@ def test_compass_offsets():
     assert abs(out['waypoint']['offset'] + 0.5) < 0.05
     assert abs(out['mission']['offset'] - 0.25) < 0.05
     assert {e['type'] for e in a.drain()} == {'waypoint_seen', 'mission_seen'}
+
+
+def test_trim_pillarbox_bars():
+    from saint_sense.core import trim_bars
+    game = np.full((676, 1202, 3), 90, np.uint8)
+    framed = np.zeros((676, 1264, 3), np.uint8)
+    framed[:, 31:31 + 1202] = game
+    out = Frame(img=framed, t=0, seq=0).img
+    assert out.shape == (676, 1202, 3)
+    # a 16:9 frame with a cutscene letterbox is left alone
+    lb = np.zeros((540, 960, 3), np.uint8)
+    lb[60:480] = 90
+    assert trim_bars(lb).shape == (540, 960, 3)
+    # bars that are not black are not cut
+    grey = np.full((676, 1264, 3), 90, np.uint8)
+    assert trim_bars(grey).shape == (676, 1264, 3)
+
+
+def test_unmeasured_readers_are_off():
+    # live frames: the guessed wanted box read sky as stars, the help box read scenery as text,
+    # and the red low-health fallback read dark scenery as an empty bar
+    from saint_sense.agents.wanted import WantedAgent
+    sky = np.full((540, 960, 3), 215, np.uint8)
+    assert WantedAgent(G).sense(Frame(img=sky, t=0, seq=0)) == {}
+    assert 'health_low' not in G.colors
+    assert {'wanted', 'help'} <= G.off

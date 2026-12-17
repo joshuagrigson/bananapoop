@@ -47,6 +47,8 @@ class WantedAgent(Agent):
         self.level = 0
 
     def sense(self, frame: Frame) -> dict:
+        if not self.profile.reads('wanted'):
+            return {}
         n, boxes = count_stars(frame.crop(self.profile.region('wanted')))
         t = frame.t
         self.hist.append((t, n))
