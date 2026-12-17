@@ -9,6 +9,10 @@
 //   npm run build && node tests/e2e/fake-console.js
 //
 // Needs a Chromium binary: SAINT_BROWSER_PATH (default /opt/pw-browsers/chromium-1243/chrome-linux64/chrome).
+//
+// SAINT_SENSE=1 adds the perception stage: the fake console streams synthetic
+// GTA-style HUD frames (1280x720) plus a police-siren tone, and Saint Sense
+// (sense/, Python) reads them back through Saint Link's /saint/grab and /saint/audio.
 
 const fs = require('fs')
 const os = require('os')
@@ -22,6 +26,9 @@ const BROWSER = process.env.SAINT_BROWSER_PATH || '/opt/pw-browsers/chromium-124
 const API_PORT = 8799
 const SAINT_PORT = 8791
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
+const SENSE = !!process.env.SAINT_SENSE
+const SENSE_PORT = 8793
+const PY = process.env.PYTHON || 'python3'
 
 function lanIp(){
     for(const list of Object.values(os.networkInterfaces())){
@@ -56,8 +63,52 @@ async function main(){
     const xbox = await consoleBrowser.newPage()
     xbox.on('console', m => { if(process.env.VERBOSE) {console.log('xbox:', m.text().slice(0, 200))} })
     xbox.on('pageerror', e => console.log('xbox error:', e.message))
-    await xbox.setContent('<canvas id="c" width="320" height="180"></canvas>')
-    await xbox.evaluate(() => {
+    let hud = null
+    if(SENSE){
+        // Two synthetic HUD frames with known truth: calm, then under attack.
+        const { spawnSync } = require('child_process')
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saint-hud-'))
+        const render = (name, truth) => {
+            const out = path.join(dir, name + '.png')
+            const r = spawnSync(PY, ['-m', 'saint_sense', 'render', out, JSON.stringify(truth)], { cwd: path.join(ROOT, 'sense'), encoding: 'utf8' })
+            if(r.status !== 0) {throw new Error('saint_sense render failed: ' + r.stderr)}
+            return 'data:image/png;base64,' + fs.readFileSync(out).toString('base64')
+        }
+        hud = {
+            calm: render('calm', { health: 0.8, armor: 0.5, wanted: 0, route: 30 }),
+            attack: render('attack', { health: 0.45, armor: 0.1, wanted: 3, route: -45, help: 'Press Y to enter the vehicle', blips: [['enemy', -50, 0.55], ['enemy', 40, 0.7]] }),
+        }
+    }
+    await xbox.setContent(SENSE ? '<canvas id="c" width="1280" height="720"></canvas>' : '<canvas id="c" width="320" height="180"></canvas>')
+    if(SENSE){
+        await xbox.evaluate(async (h) => {
+            const load = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = src })
+            window.hudImgs = { calm: await load(h.calm), attack: await load(h.attack) }
+            window.hudShow = 'calm'
+            const c = document.getElementById('c')
+            const ctx = c.getContext('2d')
+            let n = 0
+            // redraw every frame (canvas capture only sends changed frames); a tiny moving tick keeps the encoder busy
+            setInterval(() => { ctx.drawImage(window.hudImgs[window.hudShow], 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(640 + (n++ % 40), 360, 2, 2) }, 33)
+            // a siren: one loud tone sweeping 550-1350 Hz, 0.8 Hz
+            const ac = new AudioContext()
+            const osc = ac.createOscillator()
+            const lfo = ac.createOscillator()
+            const depth = ac.createGain()
+            osc.frequency.value = 950
+            lfo.frequency.value = 0.8
+            depth.gain.value = 400
+            lfo.connect(depth).connect(osc.frequency)
+            const vol = ac.createGain()
+            vol.gain.value = 0.0
+            window.sirenOn = (on) => { vol.gain.value = on ? 0.3 : 0.0 }
+            const dest = ac.createMediaStreamDestination()
+            osc.connect(vol).connect(dest)
+            osc.start(); lfo.start()
+            window.audioTrack = dest.stream.getAudioTracks()[0]
+        }, hud)
+    }
+    await xbox.evaluate((sense) => {
         const w = window
         w.inputMasks = []
         w.handshakes = 0
@@ -65,7 +116,7 @@ async function main(){
         const c = document.getElementById('c')
         const ctx = c.getContext('2d')
         let n = 0
-        setInterval(() => { ctx.fillStyle = 'hsl(' + (n++ % 360) + ',80%,50%)'; ctx.fillRect(0, 0, 320, 180); ctx.fillStyle = '#fff'; ctx.font = '30px sans-serif'; ctx.fillText('FAKE XBOX ' + n, 20, 100) }, 33)
+        if(!sense) {setInterval(() => { ctx.fillStyle = 'hsl(' + (n++ % 360) + ',80%,50%)'; ctx.fillRect(0, 0, 320, 180); ctx.fillStyle = '#fff'; ctx.font = '30px sans-serif'; ctx.fillText('FAKE XBOX ' + n, 20, 100) }, 33)}
         w.answer = async (offerSdp) => {
             if(w.pc) {w.pc.close()}
             w.sessions++
@@ -106,6 +157,8 @@ async function main(){
             const videoTx = pc.getTransceivers().find(t => t.receiver.track.kind === 'video')
             videoTx.direction = 'sendonly'
             await videoTx.sender.replaceTrack(stream.getVideoTracks()[0])
+            const audioTx = pc.getTransceivers().find(t => t.receiver.track.kind === 'audio')
+            if(audioTx && w.audioTrack){ audioTx.direction = 'sendonly'; await audioTx.sender.replaceTrack(w.audioTrack) }
             const ans = await pc.createAnswer()
             await pc.setLocalDescription(ans)
             // Gathering never reports "complete" in some containers; a UDP host candidate is enough.
@@ -114,7 +167,7 @@ async function main(){
         }
         w.addRemote = async (list) => { for(const c of list){ try { await w.pc.addIceCandidate(c) } catch(e) {} } }
         w.drop = () => { if(w.pc) {w.pc.close()} }
-    })
+    }, SENSE)
 
     // ---- stand-in xHome API -----------------------------------------------------------
     const api = express()
@@ -232,6 +285,8 @@ async function main(){
         fs.writeFileSync(path.join(tmp, 'frame.jpg'), buf)
         check('frame grab returns a JPEG', frame.ok && buf[0] === 0xff && buf[1] === 0xd8, buf.length + ' bytes, ' + path.join(tmp, 'frame.jpg'))
 
+        if(SENSE) {await senseStage(base, xbox, tmp)}
+
         // Drop the stream from the console side: Saint Link must come back by itself.
         await xbox.evaluate(() => window.drop())
         const r0 = Date.now()
@@ -260,6 +315,72 @@ async function main(){
     console.log('\n' + (results.length - failed.length) + '/' + results.length + ' checks passed')
     if(failed.length && !process.env.VERBOSE){ console.log('--- saint-link log ---\n' + logLines.join('').split('\n').slice(-60).join('\n')) }
     process.exit(failed.length ? 1 : 0)
+}
+
+// ---- perception stage (SAINT_SENSE=1) --------------------------------------------------
+async function senseStage(base, xbox, tmp){
+    // WebRTC starts low and ramps the resolution up, so give it a few seconds to reach 720p
+    let g, gb
+    for(let i = 0; i < 12; i++) {
+        g = await fetch(base + '/saint/grab?w=960')
+        gb = Buffer.from(await g.arrayBuffer())
+        if(g.headers.get('x-source-size') === '1280x720') {break}
+        await new Promise(r => setTimeout(r, 500))
+    }
+    fs.writeFileSync(path.join(tmp, 'grab.jpg'), gb)
+    const srcW = parseInt((g.headers.get('x-source-size') || '0').split('x')[0], 10)
+    check('fast grab returns a JPEG (960 px or the stream size if smaller)', g.ok && gb[0] === 0xff && srcW >= 640, gb.length + ' bytes, source ' + g.headers.get('x-source-size'))
+    const tg = Date.now()
+    for(let i = 0; i < 10; i++) {await (await fetch(base + '/saint/grab?w=960')).arrayBuffer()}
+    check('grab is fast enough for 10+ Hz', (Date.now() - tg) / 10 < 90, Math.round((Date.now() - tg) / 10) + ' ms per grab')
+
+    const py = spawn(PY, ['-m', 'saint_sense', '--profile', 'synthetic', 'run', '--source', 'saintlink:' + base, '--port', String(SENSE_PORT), '--quiet'], { cwd: path.join(ROOT, 'sense'), stdio: ['ignore', 'pipe', 'pipe'] })
+    const pyLog = []
+    py.stdout.on('data', d => pyLog.push(d.toString()))
+    py.stderr.on('data', d => pyLog.push(d.toString()))
+    const sense = 'http://127.0.0.1:' + SENSE_PORT
+    const sget = async (p) => (await fetch(sense + p)).json()
+    try {
+        let st = null
+        const until = Date.now() + 20000
+        while(Date.now() < until){
+            try { st = await sget('/sense/state'); if(st.hud && st.health != null && st.route) {break} } catch(e) { /* starting */ }
+            await sleep(300)
+        }
+        await sleep(1500)
+        st = await sget('/sense/state')
+        console.log('     calm state:', JSON.stringify({ mode: st.mode, health: st.health, armor: st.armor, wanted: st.wanted, route: st.route && st.route.bearing, enemies: st.enemies }))
+        check('reads the calm HUD through the stream', st.mode === 'gameplay' && Math.abs(st.health - 0.8) < 0.06 && Math.abs(st.armor - 0.5) < 0.06 && st.wanted === 0 && st.route && Math.abs(st.route.bearing - 30) < 15,
+            'health ' + st.health + ' armor ' + st.armor + ' wanted ' + st.wanted + ' route ' + (st.route && st.route.bearing))
+
+        // Trouble starts on the console: hit, 3 stars, enemies, a prompt, a siren.
+        const ev0 = (await sget('/sense/events?since=0')).last
+        await xbox.evaluate(() => { window.hudShow = 'attack'; window.sirenOn(true) })
+        const t0 = Date.now()
+        const w = await sget('/sense/wait?since=' + ev0 + '&types=wanted_up&timeout=10')
+        const lat = Date.now() - t0
+        check('wanted level change arrives through the stream fast', w.events.length > 0 && w.events[0].level === 3 && lat < 1500, lat + ' ms from console to event')
+        await sleep(3500)
+        st = await sget('/sense/state')
+        const evs = (await sget('/sense/events?since=' + ev0)).events.map(e => e.type)
+        console.log('     attack state:', JSON.stringify({ health: st.health, armor: st.armor, wanted: st.wanted, enemies: st.enemies, route: st.route && st.route.bearing, text: st.text, audio: st.audio, threat: st.threat }))
+        console.log('     events:', evs.join(', '))
+        check('reads the attack HUD', Math.abs(st.health - 0.45) < 0.06 && st.wanted === 3 && st.enemies === 2 && st.route && Math.abs(st.route.bearing + 45) < 15, 'health ' + st.health + ' wanted ' + st.wanted + ' enemies ' + st.enemies)
+        check('damage and enemy events fired', evs.includes('damage') && evs.includes('enemies_near'))
+        const ocr = (await sget('/sense/full')).text
+        if(ocr && ocr.data && ocr.data.ocr !== 'none'){ check('read the button prompt', evs.includes('prompt') && /press/i.test(st.text.help || '') && /enter the/i.test(st.text.help || ''), st.text && st.text.help) }
+        else { check('saw the help box (no OCR installed)', evs.includes('help') || evs.includes('prompt')) }
+        const au = await (await fetch(base + '/saint/audio?since=0')).json()
+        check('game audio meter is live', au.live && au.frames.length > 20, (au.frames || []).length + ' frames')
+        check('heard the siren', evs.includes('siren'), JSON.stringify(st.audio))
+        check('threat level rose', st.threat && st.threat.level >= 0.5, JSON.stringify(st.threat))
+        const ag = await sget('/sense/agents')
+        check('no agent errors', Object.keys(ag.errors).length === 0, JSON.stringify(ag.errors))
+    } finally {
+        py.kill()
+        await xbox.evaluate(() => { window.hudShow = 'calm'; window.sirenOn(false) })
+        if(process.env.VERBOSE) {console.log(pyLog.join(''))}
+    }
 }
 
 main().catch((e) => { console.error(e); process.exit(1) })

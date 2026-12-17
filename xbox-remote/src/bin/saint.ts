@@ -14,6 +14,8 @@
 //   POST /saint/release                let go of everything
 //   GET  /saint/stats                  fps, loss, codec, network route
 //   GET  /saint/frame                  JPEG of the current video frame
+//   GET  /saint/grab?w=960&q=0.8        fast scaled JPEG for the perception agents (X-Frame-* headers)
+//   GET  /saint/audio?since=0           game audio loudness + spectrum log (50 ms steps)
 
 import fs from 'fs'
 import path from 'path'
@@ -251,10 +253,37 @@ async function serve(){
     app.post('/saint/stick', wrap(async (req) => driver.call('stick', req.body.side || 'left', req.body.x, req.body.y)))
     app.post('/saint/release', wrap(async () => driver.call('releaseAll')))
     app.get('/saint/frame', wrap(async (req, res) => { res.type('jpeg').send(await driver.frame()) }))
+    app.get('/saint/grab', wrap(async (req, res) => {
+        const g: any = await driver.call('grab', Number(req.query.w) || 960, Number(req.query.q) || 0.8)
+        if(!g) { res.status(503).json({ error: 'no video yet' }); return }
+        res.set({ 'X-Frame-Time': String(g.t), 'X-Video-Time': String(g.videoTime), 'X-Source-Size': g.sourceWidth + 'x' + g.sourceHeight, 'Cache-Control': 'no-store' })
+        res.type('jpeg').send(Buffer.from(g.jpeg, 'base64'))
+    }))
+    app.get('/saint/audio', wrap(async (req) => driver.call('audio', Number(req.query.since) || 0)))
 
     await tokens.homeClient()
-    await new Promise<void>((resolve) => app.listen(cfg.port, '127.0.0.1', () => resolve()))
+    await new Promise<void>((resolve) => {
+        const server = app.listen(cfg.port, '127.0.0.1', () => resolve())
+        server.on('error', (e: any) => {
+            // e.g. an older Saint Link still running: say so instead of hanging
+            console.error('[saint-link] cannot listen on 127.0.0.1:' + cfg.port + ': ' + (e.code || e.message))
+            process.exit(1)
+        })
+    })
     log('listening on http://127.0.0.1:' + cfg.port)
+    // Playwright catches SIGTERM/SIGINT to close the browser but does not exit, which left
+    // Saint Link holding its port after a plain kill. Close the browser and leave for real.
+    let stopping = false
+    const shutdown = (sig: string) => {
+        if(stopping) {return}
+        stopping = true
+        log('stopping on ' + sig)
+        const done = () => process.exit(0)
+        setTimeout(done, 3000).unref()
+        Promise.resolve(driver.browser && driver.browser.close()).catch(() => undefined).then(done)
+    }
+    process.on('SIGTERM', () => shutdown('SIGTERM'))
+    process.on('SIGINT', () => shutdown('SIGINT'))
     await driver.launch(cfg)
 }
 

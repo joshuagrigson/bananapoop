@@ -1,0 +1,206 @@
+{
+  "name": "gta6",
+  "note": "Measured on a real GTA VI frame from MARK-1 (960x540, 2026-12-17) for minimap, player arrow, route colour and the pink health bar. Everything listed under \"unmeasured\" is still a guess. Boxes are [x, y, w, h] as fractions of the 16:9 frame. Check with `python -m saint_sense overlay <real frame>`.",
+  "aspect": 1.7778,
+  "regions": {
+    "minimap": [
+      0.0167,
+      0.8185,
+      0.156,
+      0.154
+    ],
+    "health": [
+      0.032,
+      0.024,
+      0.071,
+      0.017
+    ],
+    "wanted": [
+      0.8,
+      0.03,
+      0.185,
+      0.055
+    ],
+    "money": [
+      0.8,
+      0.09,
+      0.185,
+      0.045
+    ],
+    "weapon": [
+      0.8,
+      0.14,
+      0.185,
+      0.06
+    ],
+    "help": [
+      0.016,
+      0.06,
+      0.3,
+      0.12
+    ],
+    "subtitle": [
+      0.18,
+      0.835,
+      0.64,
+      0.11
+    ],
+    "center": [
+      0.18,
+      0.36,
+      0.64,
+      0.22
+    ],
+    "compass": [
+      0.35,
+      0.015,
+      0.3,
+      0.06
+    ]
+  },
+  "colors": {
+    "health": {
+      "hue": [
+        155,
+        180
+      ],
+      "wrap_hue": [
+        0,
+        8
+      ],
+      "sat_min": 40,
+      "sat_max": 200,
+      "val_min": 150,
+      "track": true
+    },
+    "health_low": {
+      "hue": [
+        0,
+        12
+      ],
+      "sat_min": 90,
+      "val_min": 80,
+      "wrap_hue": [
+        170,
+        180
+      ]
+    },
+    "route": [
+      {
+        "name": "gps",
+        "hue": [
+          75,
+          100
+        ],
+        "sat_min": 90,
+        "val_min": 120
+      },
+      {
+        "name": "mission",
+        "hue": [
+          20,
+          34
+        ],
+        "sat_min": 120,
+        "val_min": 140
+      }
+    ],
+    "blips": [
+      {
+        "name": "enemy",
+        "hue": [
+          0,
+          8
+        ],
+        "wrap_hue": [
+          172,
+          180
+        ],
+        "sat_min": 140,
+        "val_min": 120
+      },
+      {
+        "name": "objective",
+        "hue": [
+          20,
+          34
+        ],
+        "sat_min": 140,
+        "val_min": 150
+      },
+      {
+        "name": "friendly",
+        "hue": [
+          100,
+          125
+        ],
+        "sat_min": 140,
+        "val_min": 120
+      },
+      {
+        "name": "contact",
+        "hue": [
+          50,
+          80
+        ],
+        "sat_min": 120,
+        "val_min": 120
+      }
+    ],
+    "compass": {
+      "waypoint": {
+        "hue": [
+          75,
+          100
+        ],
+        "sat_min": 90,
+        "val_min": 120
+      },
+      "mission": {
+        "hue": [
+          155,
+          180
+        ],
+        "wrap_hue": [
+          0,
+          4
+        ],
+        "sat_min": 60,
+        "val_min": 150
+      }
+    }
+  },
+  "thresholds": {
+    "damage_drop": 0.06,
+    "damage_hold_s": 0.6,
+    "low_health": 0.25,
+    "frozen_s": 1.2,
+    "loading_black_s": 1.5
+  },
+  "minimap_player": [
+    0.5,
+    0.78
+  ],
+  "measured": [
+    "minimap",
+    "minimap_player",
+    "health",
+    "colors.health",
+    "colors.route.gps",
+    "compass (region, blip colours)"
+  ],
+  "unmeasured": [
+    "wanted",
+    "money",
+    "weapon",
+    "help",
+    "subtitle",
+    "center",
+    "colors.route.mission",
+    "colors.blips",
+    "colors.health_low",
+    "armor (no armour bar seen yet; region removed)",
+    "compass_deg_per_strip (degrees across the strip, guessed)"
+  ],
+  "compass_deg_per_strip": 300
+}

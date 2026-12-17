@@ -5,3 +5,4 @@ dist/
 saint.config.json
 coverage/
 __pycache__/
+.pytest_cache/
